@@ -263,12 +263,15 @@ async def _set_chat_notes(app: AppContext, chat_id: int, args: dict[str, Any]) -
     text = str(args.get("text") or "").strip()
     if len(text) > MAX_CHAT_NOTES_CHARS:
         raise ToolError(f"слишком длинные заметки: максимум {MAX_CHAT_NOTES_CHARS} символов")
-    await app.store.set_setting(chat_id, "chat_notes", text)
-    return "OK: заметки чата заменены." if text else "OK: заметки чата очищены."
+    if text:
+        await app.store.set_setting(chat_id, "chat_notes", text)
+        return "OK: заметки чата заменены."
+    await app.store.delete_setting(chat_id, "chat_notes")
+    return "OK: заметки чата очищены (если в конфиге есть заметки — используются они)."
 
 
 async def _current_notes(app: AppContext, chat_id: int) -> str:
     raw = await app.store.get_setting(chat_id, "chat_notes")
-    if raw is not None:
+    if raw:
         return raw
     return app.config.bot.chat_notes

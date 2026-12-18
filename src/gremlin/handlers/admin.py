@@ -310,8 +310,11 @@ async def cmd_addlore(message: Message, command: CommandObject, app: AppContext)
 
 @router.message(Command("clearlore"))
 async def cmd_clearlore(message: Message, app: AppContext) -> None:
-    await app.store.set_setting(message.chat.id, "chat_notes", "")
-    await message.reply("Заметки о чате очищены.", parse_mode=None)
+    await app.store.delete_setting(message.chat.id, "chat_notes")
+    await message.reply(
+        "Заметки из чата очищены. Если в config.yaml заполнен bot.chat_notes — используется он.",
+        parse_mode=None,
+    )
 
 
 @router.message(Command("reload"))

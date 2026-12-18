@@ -241,6 +241,14 @@ class Store:
         )
         await conn.commit()
 
+    async def delete_setting(self, chat_id: int, key: str) -> None:
+        conn = self.db.conn
+        await conn.execute(
+            "DELETE FROM settings WHERE chat_id = ? AND key = ?",
+            (chat_id, key),
+        )
+        await conn.commit()
+
     # --- usage / stats ----------------------------------------------------
 
     async def log_usage(

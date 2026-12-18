@@ -106,16 +106,18 @@ async def test_add_chat_note_uses_config_then_db(tmp_path: Path) -> None:
     assert saved == "старый мем\nновый мем про лопату"
 
 
-async def test_add_chat_note_respects_cleared_db_value(tmp_path: Path) -> None:
+async def test_cleared_db_value_falls_back_to_config(tmp_path: Path) -> None:
     app = await _make_app(tmp_path, notes="из конфига")
     try:
-        await app.store.set_setting(100, "chat_notes", "")
-        await run_tool(app, 100, 1, "add_chat_note", {"note": "только эта заметка"})
+        await run_tool(app, 100, 1, "set_chat_notes", {"text": ""})
         saved = await app.store.get_setting(100, "chat_notes")
+        await run_tool(app, 100, 1, "add_chat_note", {"note": "к конфигу"})
+        updated = await app.store.get_setting(100, "chat_notes")
     finally:
         await app.db.close()
 
-    assert saved == "только эта заметка"
+    assert saved is None
+    assert updated == "из конфига\nк конфигу"
 
 
 async def test_set_and_clear_chat_notes(tmp_path: Path) -> None:
@@ -129,4 +131,4 @@ async def test_set_and_clear_chat_notes(tmp_path: Path) -> None:
         await app.db.close()
 
     assert replaced == "раз\nдва"
-    assert cleared == ""
+    assert cleared is None
