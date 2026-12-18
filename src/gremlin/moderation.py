@@ -5,8 +5,33 @@ from __future__ import annotations
 import random
 import re
 from collections.abc import Sequence
+from difflib import SequenceMatcher
 
 _MIN_CUT_RATIO = 0.6
+
+_REFUSAL_PATTERNS = tuple(
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"\bне\s+мой\s+стиль\b",
+        r"\bдавай(?:те)?\s+по\s+делу\b",
+        r"\b(?:что|чего)\s+тебе\s+нужно-то\b",
+        r"\bчего\s+только\s+и\s+ор[её]шь\b",
+        r"\bсам(?:а)?\s+и\s+(?:соси|помни|ищи|разбирайся|просишь)\b",
+        r"\bсам(?:а)?\s+(?:улучшай|решай|думай|ищи|разбирайся)\b",
+        r"\bменя\s+это\s+не\s+касается\b",
+        r"\bзапоминать\s+не\s+буду\b",
+        r"\bне\s+буду\b.{0,40}\b(?:помнить|запоминать|лезть|делать|писать|повторять|спамить)\b",
+        r"\bне\s+собираюсь\b.{0,30}\b(?:помнить|запоминать|делать|писать|повторять)\b",
+        r"\bмне\s+это\s+не\s+(?:нужно|касается|интересно)\b",
+        r"\bне\s+моя\s+обязанность\b",
+    )
+)
+
+_SAVED_CLAIM_RE = re.compile(
+    r"\b(?:записал|записала|запомнил|запомнила|сохранил|сохранила|"
+    r"добавил|добавила|обновил|обновила|вн[её]с|внесла|уже\s+записано)\b",
+    re.IGNORECASE,
+)
 
 _TIMESTAMP_RE = re.compile(r"^\s*\[\d{1,2}:\d{2}(?::\d{2})?\]\s*")
 _ECHO_LINE_RE = re.compile(r"^\s*\[\d{1,2}:\d{2}(?::\d{2})?\]\s+[^:\n]{1,80}:\s*")
@@ -54,6 +79,37 @@ def _strip_leading_labels(text: str, bot_name: str) -> str:
         if cleaned == before:
             break
     return cleaned
+
+
+def is_refusal_like(text: str) -> bool:
+    """Шаблонный отказ/отговорка, которые модель иногда выдаёт вместо ответа."""
+    return any(pattern.search(text) for pattern in _REFUSAL_PATTERNS)
+
+
+def claims_saved(text: str) -> bool:
+    """Модель утверждает, что что-то запомнила/записала."""
+    return bool(_SAVED_CLAIM_RE.search(text))
+
+
+def normalize_reply(text: str) -> str:
+    lowered = text.casefold().replace("ё", "е")
+    return re.sub(r"\W+", " ", lowered).strip()
+
+
+def is_repetitive(text: str, recent_bot_texts: Sequence[str], threshold: float = 0.88) -> bool:
+    """Похоже ли на одну из последних реплик бота (шаблонный повтор)."""
+    normalized = normalize_reply(text)
+    if not normalized:
+        return False
+    for previous in recent_bot_texts:
+        prior = normalize_reply(previous)
+        if not prior:
+            continue
+        if normalized == prior:
+            return True
+        if SequenceMatcher(None, normalized, prior).ratio() >= threshold:
+            return True
+    return False
 
 
 def clean_reply(text: str, *, bot_name: str, max_chars: int) -> str | None:

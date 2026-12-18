@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import random
 
-from gremlin.moderation import clean_reply, pick_fallback
+from gremlin.moderation import (
+    claims_saved,
+    clean_reply,
+    is_refusal_like,
+    is_repetitive,
+    pick_fallback,
+)
 
 
 def test_strips_bot_prefix() -> None:
@@ -74,3 +80,28 @@ def test_fallback_from_list() -> None:
 
     assert pick_fallback(fallbacks, rng=random.Random(1)) in fallbacks
     assert pick_fallback([], rng=random.Random(1))
+
+
+def test_refusal_like_detects_canned_deflections() -> None:
+    assert is_refusal_like("Сам так говори, не мой стиль. Давай по делу, если есть что.")
+    assert is_refusal_like("Запоминать не буду, сам и помни.")
+    assert is_refusal_like("Не буду, не мой стиль спамить одно и то же сто раз.")
+    assert not is_refusal_like("Привет, осел. Кто-то наелся сена?")
+    assert not is_refusal_like("Сам иди нахуй, долбаёб, но шутку я оценил.")
+    assert is_refusal_like("Сам улучшай, долбаёб, не мой стиль за тебя пахать.")
+    assert is_refusal_like("Сам и просишь, чего только и орешь. Что тебе нужно-то?")
+    assert is_refusal_like("Не знаю такого Друна, сам ищи. Меня это не касается.")
+
+
+def test_repetitive_detects_similar_previous_bot_reply() -> None:
+    recent = ["Сам так говори, не мой стиль. Давай по делу, если есть что."]
+
+    assert is_repetitive("Сам так говори, не мой стиль. Давай по делу, если есть что.", recent)
+    assert is_repetitive("сам так говори, не мой стиль, давай по делу если есть что", recent)
+    assert not is_repetitive("Ты кто такой вообще, сено с ушами?", recent)
+
+
+def test_claims_saved_detects_false_confirmation() -> None:
+    assert claims_saved("Записал, теперь ты сын Натальи.")
+    assert claims_saved("Запомнил, рад за тебя.")
+    assert not claims_saved("Сейчас подумаю и запишу, может быть.")

@@ -26,11 +26,48 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "remember_fact",
+            "description": (
+                "Запомнить факт, мем или историю, которую просят записать. Главный "
+                "инструмент для любых просьб «запомни / запиши / сохрани, что …»: "
+                "о себе, о другом участнике, о третьем лице или о чате. Сервер сам "
+                "положит факт в био участника или в заметки чата. Передавай факт "
+                "дословно, не переформулируй и не привязывай незнакомых людей к "
+                "похожим участникам."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "fact": {
+                        "type": "string",
+                        "description": (
+                            "Факт дословно, как сказал человек: например, "
+                            "«срал в кадык» или «Рамазан сын Натальи»."
+                        ),
+                    },
+                    "subject": {
+                        "type": "string",
+                        "description": (
+                            "О ком факт: «я» — автор сообщения, @username или id "
+                            "участника, либо имя человека (например, «Рамазан»)."
+                        ),
+                    },
+                },
+                "required": ["fact"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "update_participant",
             "description": (
-                "Записать или изменить информацию об участнике чата: био/биографию/историю, "
-                "стиль общения или отношение к боту. Вызывай, когда любой участник просит "
-                "запомнить, записать или изменить данные о ком угодно (менять можно любого)."
+                "Записать или изменить информацию об участнике чата ИЗ СПИСКА: "
+                "био/биографию/историю, стиль общения или отношение к боту. "
+                "Вызывай, когда просят запомнить/записать/изменить данные о "
+                "ком-то из участников (менять можно любого) или о себе («я»). "
+                "Для людей, которых нет в списке участников, и для мемов "
+                "используй add_chat_note."
             ),
             "parameters": {
                 "type": "object",
@@ -65,7 +102,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "name": "add_chat_note",
             "description": (
                 "Дописать факт, локальный мем, историю или контекст в общие заметки чата. "
-                "Вызывай, когда просят запомнить/добавить что-то про чат или шутку."
+                "Вызывай на просьбы «запомни/запиши/добавь», если факт про чат, мем, "
+                "третье лицо или человека, которого нет в списке участников."
             ),
             "parameters": {
                 "type": "object",
@@ -106,6 +144,14 @@ class ToolError(ValueError):
     """Понятная модели ошибка выполнения инструмента."""
 
 
+class ParticipantNotFoundError(ToolError):
+    """Участник с таким именем/ником не найден в списке."""
+
+
+class ParticipantAmbiguousError(ToolError):
+    """Под имя подходит несколько участников."""
+
+
 def make_tool_executor(app: AppContext, chat_id: int, sender_id: int) -> ToolExecutor:
     async def execute(name: str, arguments: str) -> str:
         return await run_tool(app, chat_id, sender_id, name, arguments)
@@ -118,6 +164,8 @@ async def run_tool(app: AppContext, chat_id: int, sender_id: int, name: str, arg
     if args is None:
         return "ERROR: аргументы инструмента должны быть JSON-объектом"
     try:
+        if name == "remember_fact":
+            return await _remember_fact(app, chat_id, sender_id, args)
         if name == "update_participant":
             return await _update_participant(app, chat_id, sender_id, args)
         if name == "add_chat_note":
@@ -194,19 +242,59 @@ async def resolve_participant(
             return matches[0]
         if len(matches) > 1:
             names = ", ".join(f"{p.label} (id={p.user_id})" for p in matches[:5])
-            raise ToolError(
+            raise ParticipantAmbiguousError(
                 f"неоднозначный участник «{raw}»: подходит {names}. Уточни id или @username."
             )
 
     names = ", ".join(f"{p.label} (id={p.user_id})" for p in participants[:12]) or "никого"
-    raise ToolError(f"участник «{raw}» не найден. Известные участники: {names}")
+    raise ParticipantNotFoundError(f"участник «{raw}» не найден. Известные участники: {names}")
+
+
+async def _remember_fact(
+    app: AppContext, chat_id: int, sender_id: int, args: dict[str, Any]
+) -> str:
+    fact = str(args.get("fact") or "").strip()
+    if not fact:
+        raise ToolError("пустой факт")
+    if len(fact) > MAX_BIO_CHARS:
+        raise ToolError(f"слишком длинный факт: максимум {MAX_BIO_CHARS} символов")
+    subject = str(args.get("subject") or "").strip()
+
+    participant: Participant | None = None
+    if subject:
+        try:
+            participant = await resolve_participant(app.store, chat_id, sender_id, subject)
+        except (ParticipantNotFoundError, ParticipantAmbiguousError):
+            participant = None
+    elif fact.casefold().startswith(("я ", "меня ", "мне ", "себя ", "обо мне ")):
+        participant = await resolve_participant(app.store, chat_id, sender_id, "я")
+
+    if participant is not None:
+        existing = (participant.bio or "").strip()
+        if fact.casefold() in existing.casefold():
+            return f"OK: у участника {participant.label} это уже есть в био."
+        combined = f"{existing}; {fact}" if existing else fact
+        bio = combined[:MAX_BIO_CHARS]
+        await app.store.upsert_participant(
+            chat_id=chat_id,
+            user_id=participant.user_id,
+            username=participant.username,
+            display_name=participant.display_name,
+            bio=bio,
+        )
+        return f"OK: у участника {participant.label} (id={participant.user_id}) записано в био."
+
+    note = fact
+    if subject and subject.casefold() not in fact.casefold():
+        note = f"{subject}: {fact}"
+    await _add_chat_note(app, chat_id, {"note": note})
+    return "OK: факт сохранён в заметках чата."
 
 
 async def _update_participant(
     app: AppContext, chat_id: int, sender_id: int, args: dict[str, Any]
 ) -> str:
     target = str(args.get("target") or "").strip()
-    participant = await resolve_participant(app.store, chat_id, sender_id, target)
 
     limits = (
         ("bio", MAX_BIO_CHARS),
@@ -227,6 +315,24 @@ async def _update_participant(
 
     if not updates:
         raise ToolError("не указано, что изменить (bio, style или relationship)")
+
+    try:
+        participant = await resolve_participant(app.store, chat_id, sender_id, target)
+    except ParticipantNotFoundError:
+        # Незнакомый человек (третье лицо, которого нет в чате): сохраняем как
+        # заметку чата, чтобы «запомни про X» не терялось.
+        if not target:
+            raise ToolError("не указан участник") from None
+        details: list[str] = []
+        if "bio" in updates:
+            details.append(updates["bio"])
+        if "style" in updates:
+            details.append(f"стиль: {updates['style']}")
+        if "relationship" in updates:
+            details.append(f"отношение: {updates['relationship']}")
+        note = f"{target}: {'; '.join(details)}"
+        await _add_chat_note(app, chat_id, {"note": note})
+        return f"OK: участник «{target}» не найден в списке, но факт сохранён в заметках чата."
 
     await app.store.upsert_participant(
         chat_id=chat_id,

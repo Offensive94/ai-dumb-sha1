@@ -39,6 +39,7 @@ async def test_disable_thinking_sends_chat_template_kwargs() -> None:
     result = await client.generate([{"role": "user", "content": "hi"}])
 
     assert result.text == "привет"
+    assert result.used_tools is False
     assert completions.kwargs["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
 
 
@@ -101,6 +102,7 @@ def test_builds_tool_call_roundtrip() -> None:
     )
 
     assert result.text == "Запомнил, грязно пошутил."
+    assert result.used_tools is True
     assert result.prompt_tokens == 22
     assert result.completion_tokens == 11
     assert seen == [("add_chat_note", '{"note": "мем про лопату"}')]

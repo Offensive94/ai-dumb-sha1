@@ -38,6 +38,7 @@ class LLMResult:
     latency_ms: int
     fallback_used: bool = False
     tool_calls: list[ToolCall] = field(default_factory=list)
+    used_tools: bool = False
 
 
 ToolExecutor = Any  # async callable(name, arguments) -> str
@@ -68,6 +69,7 @@ class LLMClient:
         total_prompt = 0
         total_completion = 0
         last: LLMResult | None = None
+        used_tools = False
         usable_tools = tools if tool_executor is not None else None
 
         for round_index in range(MAX_TOOL_ROUNDS + 1):
@@ -82,6 +84,7 @@ class LLMClient:
                 result.prompt_tokens = total_prompt
                 result.completion_tokens = total_completion
                 result.latency_ms = int((time.monotonic() - started) * 1000)
+                result.used_tools = used_tools
                 return result
 
             if round_index >= MAX_TOOL_ROUNDS:
@@ -110,8 +113,10 @@ class LLMClient:
                 conversation.append(
                     {"role": "tool", "tool_call_id": call.id, "content": str(output)}
                 )
+                used_tools = True
 
         if last is not None and last.text:
+            last.used_tools = used_tools
             return last
         raise LLMError("model failed to produce an answer after tool calls")
 

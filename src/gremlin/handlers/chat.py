@@ -16,8 +16,18 @@ from gremlin.app import AppContext
 from gremlin.context import build_context
 from gremlin.llm import LLMError
 from gremlin.models import Message as StoredMessage
-from gremlin.moderation import clean_reply, pick_fallback
-from gremlin.prompts import build_chat_messages
+from gremlin.moderation import (
+    claims_saved,
+    clean_reply,
+    is_refusal_like,
+    is_repetitive,
+    pick_fallback,
+)
+from gremlin.prompts import (
+    RETRY_INSTRUCTION,
+    build_chat_messages,
+    wants_memory_update,
+)
 from gremlin.triggers import is_addressed, is_mentioned
 
 logger = logging.getLogger(__name__)
@@ -93,6 +103,10 @@ async def respond(message: Message, app: AppContext, bot: Bot) -> None:
         chat_participants=await app.store.list_participants(chat_id),
     )
     sender = message.from_user
+    sender_id = sender.id if sender is not None else 0
+    tool_executor = make_tool_executor(app, chat_id, sender_id)
+    recent_bot_texts = [m.text for m in window.messages if m.is_bot][-6:]
+    memory_request = wants_memory_update(trigger.text)
 
     result = None
     reply_text: str | None = None
@@ -101,9 +115,7 @@ async def respond(message: Message, app: AppContext, bot: Bot) -> None:
             result = await app.llm.generate(
                 prompt,
                 tools=TOOL_DEFINITIONS,
-                tool_executor=make_tool_executor(
-                    app, chat_id, sender.id if sender is not None else 0
-                ),
+                tool_executor=tool_executor,
             )
         reply_text = clean_reply(
             result.text,
@@ -114,6 +126,46 @@ async def respond(message: Message, app: AppContext, bot: Bot) -> None:
         logger.warning("llm failed chat_id=%s: %s", chat_id, exc)
     except TelegramBadRequest as exc:
         logger.warning("typing action failed chat_id=%s: %s", chat_id, exc)
+
+    bad_reason: str | None = None
+    if reply_text and result is not None and not result.used_tools:
+        if is_refusal_like(reply_text):
+            bad_reason = "refusal"
+        elif is_repetitive(reply_text, recent_bot_texts):
+            bad_reason = "repeat"
+        elif memory_request and claims_saved(reply_text):
+            bad_reason = "false-save"
+
+    if reply_text and result is not None and bad_reason:
+        logger.warning(
+            "bad reply chat_id=%s reason=%s text=%r; retrying", chat_id, bad_reason, reply_text[:80]
+        )
+        retry_prompt = [*prompt, {"role": "user", "content": RETRY_INSTRUCTION}]
+        try:
+            async with ChatActionSender.typing(bot=bot, chat_id=chat_id):
+                retry_result = await app.llm.generate(
+                    retry_prompt,
+                    tools=TOOL_DEFINITIONS,
+                    tool_executor=tool_executor,
+                )
+            retry_text = clean_reply(
+                retry_result.text,
+                bot_name=app.config.bot.name,
+                max_chars=app.config.behavior.max_reply_chars,
+            )
+            if retry_text:
+                if not retry_result.used_tools and is_refusal_like(retry_text):
+                    logger.warning(
+                        "retry still looks like refusal chat_id=%s: %r",
+                        chat_id,
+                        retry_text[:80],
+                    )
+                result = retry_result
+                reply_text = retry_text
+        except LLMError as exc:
+            logger.warning("llm retry failed chat_id=%s: %s", chat_id, exc)
+        except TelegramBadRequest as exc:
+            logger.warning("typing action failed chat_id=%s: %s", chat_id, exc)
 
     if not reply_text:
         reply_text = pick_fallback(app.config.fallbacks)

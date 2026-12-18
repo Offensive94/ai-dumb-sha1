@@ -5,7 +5,12 @@ from datetime import datetime, timezone
 from gremlin.config import AppConfig, BotConfig, ModerationConfig
 from gremlin.context import ContextWindow
 from gremlin.models import Message, Participant
-from gremlin.prompts import build_chat_messages, build_system_prompt, format_message
+from gremlin.prompts import (
+    build_chat_messages,
+    build_system_prompt,
+    format_message,
+    wants_memory_update,
+)
 
 
 def _message(message_id: int, text: str, *, user_id: int = 1, is_bot: bool = False) -> Message:
@@ -136,3 +141,53 @@ def test_trigger_not_duplicated() -> None:
     messages = build_chat_messages(_config(), "Чат", window, trigger)
 
     assert sum("привет" in m["content"] for m in messages) == 1
+
+
+def test_wants_memory_update_detection() -> None:
+    assert wants_memory_update("осёл запомни что я срал в кадык")
+    assert wants_memory_update("запиши в био Таира что он сын бляди")
+    assert wants_memory_update("добавь в заметки чата мем про лопату")
+    assert wants_memory_update("/lore шутка")
+    assert not wants_memory_update("осёл привет")
+    assert not wants_memory_update("кто такой Таир?")
+
+
+def test_old_template_bot_replies_are_filtered_from_history() -> None:
+    window = ContextWindow(
+        messages=[
+            _message(1, "осёл иди нахуй"),
+            _message(
+                2,
+                "Сам иди нахуй, долбаёб. Что тебе нужно-то, кроме как спамить одно и то же?",
+                is_bot=True,
+            ),
+            _message(3, "нормальная шутка", is_bot=True),
+        ],
+        participants={},
+    )
+    trigger = _message(4, "а теперь по делу")
+
+    messages = build_chat_messages(_config(), "Чат", window, trigger)
+
+    assistant_texts = [m["content"] for m in messages if m["role"] == "assistant"]
+    assert len(assistant_texts) == 1
+    assert assistant_texts[0].endswith("Гремлин: нормальная шутка")
+
+
+def test_memory_request_adds_tool_hint_to_final_instruction() -> None:
+    trigger = _message(1, "осёл запомни что я срал в кадык")
+    window = ContextWindow(messages=[trigger], participants={})
+
+    messages = build_chat_messages(_config(), "Чат", window, trigger)
+
+    assert "обязательно вызови" in messages[-1]["content"]
+    assert "remember_fact" in messages[-1]["content"]
+
+
+def test_regular_message_has_no_memory_hint() -> None:
+    trigger = _message(1, "осёл привет")
+    window = ContextWindow(messages=[trigger], participants={})
+
+    messages = build_chat_messages(_config(), "Чат", window, trigger)
+
+    assert "В этом сообщении просят запомнить" not in messages[-1]["content"]
