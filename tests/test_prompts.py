@@ -65,6 +65,33 @@ def test_system_prompt_without_participants() -> None:
     assert "не выдумывай факты" in prompt.lower()
 
 
+def test_system_prompt_includes_chat_notes_override() -> None:
+    prompt = build_system_prompt(
+        _config(),
+        "Чат",
+        {},
+        chat_notes="Микроволновка — локальный мем; Петя боится собак.",
+    )
+
+    assert "Микроволновка — локальный мем" in prompt
+    assert "Контекст чата" in prompt
+
+
+def test_system_prompt_uses_chat_notes_from_config() -> None:
+    config = _config()
+    config.bot.chat_notes = "Локальная шутка про лопату."
+
+    prompt = build_system_prompt(config, "Чат", {})
+
+    assert "Локальная шутка про лопату" in prompt
+
+
+def test_system_prompt_skips_empty_chat_notes() -> None:
+    prompt = build_system_prompt(_config(), "Чат", {}, chat_notes="   ")
+
+    assert "Контекст чата" not in prompt
+
+
 def test_format_message() -> None:
     line = format_message(_message(1, "привет"), "Гремлин")
 

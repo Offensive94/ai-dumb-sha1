@@ -70,6 +70,13 @@ class AppContext:
                 await self._apply_chat_settings()
             logger.info("config reloaded: %s", self.config_path)
 
+    async def chat_notes(self, chat_id: int) -> str:
+        """Заметки о чате: значение из БД (если задано) или из config.yaml."""
+        raw = await self.store.get_setting(chat_id, "chat_notes")
+        if raw is not None:
+            return raw
+        return self.config.bot.chat_notes
+
     async def _import_personas(self, chat_id: int) -> None:
         path = self.config_path.parent / "personas.yaml"
         try:

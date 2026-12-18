@@ -85,6 +85,9 @@ ssh root@SERVER 'cd /opt/tg-gremlin-bot && bash deploy/install.sh && systemctl r
 | `/delbio` | админ | удалить био |
 | `/reset` | админ | очистить контекст |
 | `/chance` | админ | шанс случайного ответа |
+| `/lore` | админ | показать заметки о чате; `/lore <текст>` — заменить |
+| `/addlore` | админ | дописать строку в заметки о чате |
+| `/clearlore` | админ | очистить заметки о чате |
 | `/stats` | админ | статистика |
 | `/bind` | owner | привязать чат |
 | `/reload` | owner | перечитать конфиг и personas |

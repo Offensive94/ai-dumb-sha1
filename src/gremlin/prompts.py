@@ -16,6 +16,7 @@ def build_system_prompt(
     chat_title: str,
     participants: dict[int, Participant],
     now: datetime | None = None,
+    chat_notes: str | None = None,
 ) -> str:
     now = now or datetime.now(timezone.utc)
     bot = config.bot
@@ -50,6 +51,15 @@ def build_system_prompt(
         lines.append("")
         lines.append("Ты пока мало знаешь об участниках — не выдумывай факты о них.")
 
+    notes = (config.bot.chat_notes if chat_notes is None else chat_notes).strip()
+    if notes:
+        lines.append("")
+        lines.append(
+            "Контекст чата (локальные мемы и внутренние шутки — используй, "
+            "чтобы понимать отсылки; не пересказывай списком):"
+        )
+        lines.append(notes)
+
     return "\n".join(lines)
 
 
@@ -59,8 +69,11 @@ def build_chat_messages(
     window: ContextWindow,
     trigger: Message,
     now: datetime | None = None,
+    chat_notes: str | None = None,
 ) -> list[dict[str, str]]:
-    system = build_system_prompt(config, chat_title, window.participants, now=now)
+    system = build_system_prompt(
+        config, chat_title, window.participants, now=now, chat_notes=chat_notes
+    )
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
 
     for message in window.messages:
@@ -81,7 +94,9 @@ def build_chat_messages(
             "role": "user",
             "content": (
                 f"Ответь на последнее сообщение как {config.bot.name}: коротко, "
-                "1–3 предложения, по-русски, без обращения к себе в третьем лице."
+                "1–3 предложения, по-русски, без обращения к себе в третьем лице. "
+                "Пиши только свою реплику — без метки времени, без имени автора "
+                "и без копирования строк переписки."
             ),
         }
     )

@@ -32,6 +32,8 @@ HELP_TEXT = """Я Гремлин. Живу в этом чате, помню по
 /delbio — удалить био (админ)
 /reset — забыть контекст (админ)
 /chance — шанс случайного ответа (админ)
+/lore — заметки о чате (админ)
+  /lore <текст> — заменить, /addlore <строка> — дописать, /clearlore — очистить
 /bind — привязать чат (владелец)
 /reload — перечитать конфиг (владелец)"""
 
@@ -240,6 +242,66 @@ async def cmd_stats(message: Message, app: AppContext, bot: Bot) -> None:
         f"• аптайм: {format_duration(uptime.total_seconds())}",
         parse_mode=None,
     )
+
+
+MAX_CHAT_NOTES_CHARS = 4000
+
+
+@router.message(Command("lore"))
+async def cmd_lore(message: Message, command: CommandObject, app: AppContext, bot: Bot) -> None:
+    if not await _require_admin(message, app, bot):
+        return
+
+    args = (command.args or "").strip()
+    if not args:
+        notes = await app.chat_notes(message.chat.id)
+        if not notes:
+            await message.reply(
+                "Заметок о чате пока нет. Добавить: /lore <текст> или /addlore <строка>.",
+                parse_mode=None,
+            )
+            return
+        await message.reply(f"Заметки о чате:\n{notes}", parse_mode=None)
+        return
+
+    if len(args) > MAX_CHAT_NOTES_CHARS:
+        await message.reply(
+            f"Слишком длинно: максимум {MAX_CHAT_NOTES_CHARS} символов.", parse_mode=None
+        )
+        return
+    await app.store.set_setting(message.chat.id, "chat_notes", args)
+    await message.reply("Заметки о чате обновлены.", parse_mode=None)
+
+
+@router.message(Command("addlore"))
+async def cmd_addlore(message: Message, command: CommandObject, app: AppContext, bot: Bot) -> None:
+    if not await _require_admin(message, app, bot):
+        return
+
+    addition = (command.args or "").strip()
+    if not addition:
+        await message.reply("Напиши, что добавить: /addlore <строка>.", parse_mode=None)
+        return
+
+    current = (await app.chat_notes(message.chat.id)).strip()
+    updated = f"{current}\n{addition}" if current else addition
+    if len(updated) > MAX_CHAT_NOTES_CHARS:
+        await message.reply(
+            f"Не влезло: максимум {MAX_CHAT_NOTES_CHARS} символов. Сократи или /clearlore.",
+            parse_mode=None,
+        )
+        return
+    await app.store.set_setting(message.chat.id, "chat_notes", updated)
+    await message.reply("Дописал в заметки о чате.", parse_mode=None)
+
+
+@router.message(Command("clearlore"))
+async def cmd_clearlore(message: Message, app: AppContext, bot: Bot) -> None:
+    if not await _require_admin(message, app, bot):
+        return
+
+    await app.store.set_setting(message.chat.id, "chat_notes", "")
+    await message.reply("Заметки о чате очищены.", parse_mode=None)
 
 
 @router.message(Command("reload"))

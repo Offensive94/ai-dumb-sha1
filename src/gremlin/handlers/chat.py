@@ -87,6 +87,7 @@ async def respond(message: Message, app: AppContext, bot: Bot) -> None:
         message.chat.title or "чат",
         window,
         trigger,
+        chat_notes=await app.chat_notes(chat_id),
     )
 
     result = None

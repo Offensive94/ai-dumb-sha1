@@ -15,6 +15,7 @@ DEFAULT_RULES = [
     "Не выдумывай факты о людях сверх их био.",
     "Эмодзи — редко и по делу.",
     "Отвечай на смысл сообщения, а не на последнее слово.",
+    "Мат и грязные шутки допустимы, если это в тему и в дружеском тоне.",
 ]
 
 DEFAULT_PERSONA = (
@@ -63,14 +64,14 @@ class BotConfig(BaseModel):
     name: str = "Гремлин"
     persona: str = DEFAULT_PERSONA
     rules: list[str] = Field(default_factory=lambda: list(DEFAULT_RULES))
+    # Заметки о чате: кто есть кто, локальные мемы и внутренние шутки.
+    chat_notes: str = ""
 
 
 class ModerationConfig(BaseModel):
     enabled: bool = True
     allow_profanity: bool = True
-    blocked_topics: list[str] = Field(
-        default_factory=lambda: ["политика", "NSFW", "травля", "доксинг"]
-    )
+    blocked_topics: list[str] = Field(default_factory=lambda: ["политика", "травля", "доксинг"])
 
 
 class AdminsConfig(BaseModel):

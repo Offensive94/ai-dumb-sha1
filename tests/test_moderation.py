@@ -10,6 +10,42 @@ def test_strips_bot_prefix() -> None:
     assert clean_reply("Бот — ну ты понял", bot_name="Гремлин", max_chars=900) == "ну ты понял"
 
 
+def test_strips_timestamp_prefix() -> None:
+    assert (
+        clean_reply("[22:52] Иди уже спать, утро будет тяжелым.", bot_name="Гремлин", max_chars=900)
+        == "Иди уже спать, утро будет тяжелым."
+    )
+
+
+def test_strips_timestamp_and_bot_prefix() -> None:
+    assert (
+        clean_reply(
+            "[22:57] Гремлин: Не буду я в чужое био лезть.", bot_name="Гремлин", max_chars=900
+        )
+        == "Не буду я в чужое био лезть."
+    )
+
+
+def test_drops_echoed_transcript_line() -> None:
+    text = "[23:00] leet (@snanssnwu1i): ку\n\nВы уже третье «ку» пишете, чего хотите-то?"
+    assert (
+        clean_reply(text, bot_name="Гремлин", max_chars=900)
+        == "Вы уже третье «ку» пишете, чего хотите-то?"
+    )
+
+
+def test_drops_echoed_line_without_timestamp() -> None:
+    text = "leet (@snanssnwu1i): ку\n\nЧего тебе?"
+    assert clean_reply(text, bot_name="Гремлин", max_chars=900) == "Чего тебе?"
+
+
+def test_keeps_colon_inside_text() -> None:
+    assert (
+        clean_reply("Короче так: иди спать.", bot_name="Гремлин", max_chars=900)
+        == "Короче так: иди спать."
+    )
+
+
 def test_strips_wrapping_quotes() -> None:
     assert clean_reply("«привет»", bot_name="Гремлин", max_chars=900) == "привет"
 
