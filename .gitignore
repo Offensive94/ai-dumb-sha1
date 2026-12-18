@@ -1,0 +1,32 @@
+# Секреты
+.env
+.env.*
+!.env.example
+
+# Данные
+data/
+*.db
+*.db-wal
+*.db-shm
+# личные био и user_id реальных участников — не в публичный репозиторий
+personas.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Редакторы / ОС
+.idea/
+.vscode/
+.DS_Store
+
+# Логи
+*.log

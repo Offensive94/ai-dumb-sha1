@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from gremlin.config import AppConfig, BotConfig, ModerationConfig
+from gremlin.context import ContextWindow
+from gremlin.models import Message, Participant
+from gremlin.prompts import build_chat_messages, build_system_prompt, format_message
+
+
+def _message(message_id: int, text: str, *, user_id: int = 1, is_bot: bool = False) -> Message:
+    return Message(
+        id=message_id,
+        chat_id=100,
+        message_id=message_id,
+        user_id=user_id,
+        username="vasya" if not is_bot else "gremlin_bot",
+        display_name="Вася" if not is_bot else "Гремлин",
+        text=text,
+        is_bot=is_bot,
+        created_at="2026-12-19 12:34:56",
+    )
+
+
+def _config() -> AppConfig:
+    return AppConfig(
+        bot=BotConfig(
+            name="Гремлин",
+            persona="Ты саркастичный гремлин.",
+            rules=["Отвечай коротко."],
+        ),
+        moderation=ModerationConfig(blocked_topics=["политика"]),
+    )
+
+
+def test_system_prompt_contains_persona_rules_and_bio() -> None:
+    participant = Participant(
+        chat_id=100,
+        user_id=1,
+        username="vasya",
+        display_name="Вася",
+        bio="Разработчик",
+        style="сарказм",
+        relationship="спорит с ботом",
+    )
+
+    prompt = build_system_prompt(
+        _config(),
+        "Тестовый чат",
+        {1: participant},
+        now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+    )
+
+    assert "Тестовый чат" in prompt
+    assert "саркастичный гремлин" in prompt
+    assert "Отвечай коротко." in prompt
+    assert "Разработчик" in prompt
+    assert "сарказм" in prompt
+    assert "политика" in prompt
+
+
+def test_system_prompt_without_participants() -> None:
+    prompt = build_system_prompt(_config(), "Чат", {})
+
+    assert "не выдумывай факты" in prompt.lower()
+
+
+def test_format_message() -> None:
+    line = format_message(_message(1, "привет"), "Гремлин")
+
+    assert line == "[12:34] Вася (@vasya): привет"
+
+
+def test_build_chat_messages_roles_and_trigger() -> None:
+    window = ContextWindow(
+        messages=[_message(1, "привет"), _message(2, "ответ", is_bot=True)],
+        participants={},
+    )
+    trigger = _message(3, "а что думаешь?")
+
+    messages = build_chat_messages(_config(), "Чат", window, trigger)
+
+    assert messages[0]["role"] == "system"
+    assert messages[1] == {"role": "user", "content": "[12:34] Вася (@vasya): привет"}
+    assert messages[2]["role"] == "assistant"
+    assert "а что думаешь?" in messages[3]["content"]
+    assert messages[-1]["role"] == "user"
+    assert "Ответь на последнее сообщение" in messages[-1]["content"]
+
+
+def test_trigger_not_duplicated() -> None:
+    trigger = _message(1, "привет")
+    window = ContextWindow(messages=[trigger], participants={})
+
+    messages = build_chat_messages(_config(), "Чат", window, trigger)
+
+    assert sum("привет" in m["content"] for m in messages) == 1

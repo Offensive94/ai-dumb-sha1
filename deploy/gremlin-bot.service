@@ -1,0 +1,27 @@
+[Unit]
+Description=Telegram bot Gremlin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gremlin
+Group=gremlin
+WorkingDirectory=/opt/tg-gremlin-bot
+EnvironmentFile=/opt/tg-gremlin-bot/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/tg-gremlin-bot/.venv/bin/python -m gremlin
+Restart=always
+RestartSec=5
+RestartPreventExitStatus=2
+MemoryMax=384M
+CPUQuota=75%
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/tg-gremlin-bot/data
+
+[Install]
+WantedBy=multi-user.target
