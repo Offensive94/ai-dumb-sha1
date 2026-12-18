@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import random
+import re
 from collections import defaultdict, deque
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from gremlin.config import BehaviorConfig
@@ -43,11 +45,14 @@ class TriggerEngine:
         reply_to_bot: bool,
         is_command: bool,
         now: float,
+        addressed: bool = False,
     ) -> Decision:
         if is_command:
             return Decision(False, "command")
         if mentioned:
             return Decision(True, "mention")
+        if addressed:
+            return Decision(True, "address")
         if reply_to_bot:
             return Decision(True, "reply")
         if len(text.strip()) < 3:
@@ -92,3 +97,16 @@ def is_mentioned(text: str, bot_username: str | None) -> bool:
     if not bot_username:
         return False
     return f"@{bot_username.lower()}" in text.lower()
+
+
+def is_addressed(text: str, triggers: Sequence[str]) -> bool:
+    """Обращение по имени/кличке без @ и реплая: «осёл», «гремлин» и формы."""
+    lowered = text.casefold()
+    for raw in triggers:
+        trigger = raw.strip().casefold()
+        if not trigger:
+            continue
+        pattern = rf"(?<![0-9a-zа-яё]){re.escape(trigger)}(?![0-9a-zа-яё])"
+        if re.search(pattern, lowered):
+            return True
+    return False

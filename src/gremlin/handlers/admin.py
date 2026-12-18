@@ -11,6 +11,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
+from gremlin.actions import MAX_CHAT_NOTES_CHARS
 from gremlin.app import AppContext
 from gremlin.models import Participant
 from gremlin.utils import format_duration
@@ -26,16 +27,20 @@ HELP_TEXT = """Я Гремлин. Живу в этом чате, помню по
 • иногда я сам влезаю в беседу.
 
 Команды:
+/users — список участников с id и био
 /bio [@user|id] — показать био
+/setbio — изменить био: реплай, /setbio я <био> или /setbio <id> <био>
+/delbio — удалить био
+/lore — заметки о чате
+  /lore <текст> — заменить, /addlore <строка> — дописать, /clearlore — очистить
 /stats — статистика чата (админ)
-/setbio — изменить био: реплай, /setbio я <био> или /setbio <id> <био> (админ)
-/delbio — удалить био (админ)
 /reset — забыть контекст (админ)
 /chance — шанс случайного ответа (админ)
-/lore — заметки о чате (админ)
-  /lore <текст> — заменить, /addlore <строка> — дописать, /clearlore — очистить
 /bind — привязать чат (владелец)
-/reload — перечитать конфиг (владелец)"""
+/reload — перечитать конфиг (владелец)
+
+Био и заметки может менять любой участник. Можно просто попросить меня текстом:
+«Осёл, запиши в био @user, что он ...» или «Гремлин, запомни мем про ...»."""
 
 
 @dataclass(slots=True)
@@ -108,6 +113,28 @@ async def cmd_bind(message: Message, app: AppContext, bot: Bot) -> None:
     )
 
 
+@router.message(Command("users", "list", "participants"))
+async def cmd_users(message: Message, app: AppContext) -> None:
+    participants = await app.store.list_participants(message.chat.id, limit=100)
+    if not participants:
+        await message.reply(
+            "Пока не знаю ни одного участника. Напиши что-нибудь в чат.", parse_mode=None
+        )
+        return
+
+    shown = participants[:30]
+    lines = [f"Участники чата ({len(participants)}):"]
+    for person in shown:
+        bio = (person.bio or "").strip().replace("\n", " ")
+        if len(bio) > 60:
+            bio = bio[:59].rstrip() + "…"
+        suffix = f" — {bio}" if bio else " — био пока нет"
+        lines.append(f"• {person.label}, id={person.user_id}{suffix}")
+    if len(participants) > len(shown):
+        lines.append(f"…и ещё {len(participants) - len(shown)}.")
+    await message.reply("\n".join(lines), parse_mode=None)
+
+
 @router.message(Command("bio"))
 async def cmd_bio(message: Message, command: CommandObject, app: AppContext, bot: Bot) -> None:
     user = message.from_user
@@ -123,7 +150,8 @@ async def cmd_bio(message: Message, command: CommandObject, app: AppContext, bot
         participant = await app.store.get_participant(message.chat.id, user.id)
         if participant is None:
             await message.reply(
-                "Ты пока без био. Админ может добавить: /setbio <текст> реплаем.", parse_mode=None
+                "Ты пока без био. Добавить: /setbio я <текст> или /setbio <id> <текст>.",
+                parse_mode=None,
             )
             return
         await message.reply(_format_participant(participant), parse_mode=None)
@@ -138,9 +166,6 @@ async def cmd_bio(message: Message, command: CommandObject, app: AppContext, bot
 
 @router.message(Command("setbio"))
 async def cmd_setbio(message: Message, command: CommandObject, app: AppContext, bot: Bot) -> None:
-    if not await _require_admin(message, app, bot):
-        return
-
     target = await _resolve_target(message, command.args, app, bot)
     if target is None and (hint := _unknown_target_text(command.args)):
         await message.reply(hint, parse_mode=None)
@@ -173,9 +198,6 @@ async def cmd_setbio(message: Message, command: CommandObject, app: AppContext, 
 
 @router.message(Command("delbio"))
 async def cmd_delbio(message: Message, command: CommandObject, app: AppContext, bot: Bot) -> None:
-    if not await _require_admin(message, app, bot):
-        return
-
     target = await _resolve_target(message, command.args, app, bot)
     if target is None:
         await message.reply(
@@ -244,14 +266,8 @@ async def cmd_stats(message: Message, app: AppContext, bot: Bot) -> None:
     )
 
 
-MAX_CHAT_NOTES_CHARS = 4000
-
-
 @router.message(Command("lore"))
-async def cmd_lore(message: Message, command: CommandObject, app: AppContext, bot: Bot) -> None:
-    if not await _require_admin(message, app, bot):
-        return
-
+async def cmd_lore(message: Message, command: CommandObject, app: AppContext) -> None:
     args = (command.args or "").strip()
     if not args:
         notes = await app.chat_notes(message.chat.id)
@@ -274,10 +290,7 @@ async def cmd_lore(message: Message, command: CommandObject, app: AppContext, bo
 
 
 @router.message(Command("addlore"))
-async def cmd_addlore(message: Message, command: CommandObject, app: AppContext, bot: Bot) -> None:
-    if not await _require_admin(message, app, bot):
-        return
-
+async def cmd_addlore(message: Message, command: CommandObject, app: AppContext) -> None:
     addition = (command.args or "").strip()
     if not addition:
         await message.reply("Напиши, что добавить: /addlore <строка>.", parse_mode=None)
@@ -296,10 +309,7 @@ async def cmd_addlore(message: Message, command: CommandObject, app: AppContext,
 
 
 @router.message(Command("clearlore"))
-async def cmd_clearlore(message: Message, app: AppContext, bot: Bot) -> None:
-    if not await _require_admin(message, app, bot):
-        return
-
+async def cmd_clearlore(message: Message, app: AppContext) -> None:
     await app.store.set_setting(message.chat.id, "chat_notes", "")
     await message.reply("Заметки о чате очищены.", parse_mode=None)
 

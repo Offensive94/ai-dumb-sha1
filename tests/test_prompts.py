@@ -92,6 +92,20 @@ def test_system_prompt_skips_empty_chat_notes() -> None:
     assert "Контекст чата" not in prompt
 
 
+def test_system_prompt_lists_all_chat_participants_for_tools() -> None:
+    roster = [
+        Participant(chat_id=100, user_id=1, username="vasya", display_name="Вася", bio="сварщик"),
+        Participant(chat_id=100, user_id=2, username=None, display_name="Петя"),
+    ]
+
+    prompt = build_system_prompt(_config(), "Чат", {}, chat_participants=roster)
+
+    assert "Вася (@vasya), id=1" in prompt
+    assert "сварщик" in prompt
+    assert "Петя, id=2" in prompt
+    assert "био пока нет" in prompt
+
+
 def test_format_message() -> None:
     line = format_message(_message(1, "привет"), "Гремлин")
 

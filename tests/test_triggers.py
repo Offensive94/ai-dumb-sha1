@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 
 from gremlin.config import BehaviorConfig
-from gremlin.triggers import TriggerEngine, is_mentioned
+from gremlin.triggers import TriggerEngine, is_addressed, is_mentioned
 
 
 def _engine(**overrides) -> TriggerEngine:
@@ -114,3 +114,24 @@ def test_mention_detection() -> None:
     assert is_mentioned("эй @Gremlin_Bot, ты тут?", "gremlin_bot")
     assert not is_mentioned("просто текст", "gremlin_bot")
     assert not is_mentioned("@gremlin_bot", None)
+
+
+def test_address_detection_word_boundaries() -> None:
+    triggers = ["осел", "осёл", "гремлин"]
+
+    assert is_addressed("Осёл, запиши в био Пети...", triggers)
+    assert is_addressed("эй гремлин, ты где?", triggers)
+    assert is_addressed("осел, ну ты понял", triggers)
+    assert not is_addressed("оселом не назовут", triggers)
+    assert not is_addressed("гремлинов много", triggers)
+    assert not is_addressed("просто текст", triggers)
+
+
+def test_address_always_replies_without_cooldown() -> None:
+    engine = _engine(random_reply_chance=0.0, cooldown_seconds=999)
+    engine.register_reply(1, now=100.0)
+
+    decision = _decide(engine, now=101.0, addressed=True)
+
+    assert decision.reply
+    assert decision.reason == "address"

@@ -11,13 +11,14 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import Message
 from aiogram.utils.chat_action import ChatActionSender
 
+from gremlin.actions import TOOL_DEFINITIONS, make_tool_executor
 from gremlin.app import AppContext
 from gremlin.context import build_context
 from gremlin.llm import LLMError
 from gremlin.models import Message as StoredMessage
 from gremlin.moderation import clean_reply, pick_fallback
 from gremlin.prompts import build_chat_messages
-from gremlin.triggers import is_mentioned
+from gremlin.triggers import is_addressed, is_mentioned
 
 logger = logging.getLogger(__name__)
 router = Router(name="chat")
@@ -65,6 +66,7 @@ async def handle_text(message: Message, app: AppContext, bot: Bot) -> None:
         chat_id=message.chat.id,
         text=text,
         mentioned=is_mentioned(text, app.bot_username),
+        addressed=is_addressed(text, app.config.behavior.address_triggers),
         reply_to_bot=replied_to_bot,
         is_command=False,
         now=time.monotonic(),
@@ -88,13 +90,21 @@ async def respond(message: Message, app: AppContext, bot: Bot) -> None:
         window,
         trigger,
         chat_notes=await app.chat_notes(chat_id),
+        chat_participants=await app.store.list_participants(chat_id),
     )
+    sender = message.from_user
 
     result = None
     reply_text: str | None = None
     try:
         async with ChatActionSender.typing(bot=bot, chat_id=chat_id):
-            result = await app.llm.generate(prompt)
+            result = await app.llm.generate(
+                prompt,
+                tools=TOOL_DEFINITIONS,
+                tool_executor=make_tool_executor(
+                    app, chat_id, sender.id if sender is not None else 0
+                ),
+            )
         reply_text = clean_reply(
             result.text,
             bot_name=app.config.bot.name,

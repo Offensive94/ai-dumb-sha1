@@ -1,8 +1,8 @@
 # Progress — Telegram-бот «Гремлин»
 
 - **Обновлено:** 2026-12-19
-- **Текущий этап:** M7 (ручное QA) — бот установлен на VPS, ждём `BOT_TOKEN` и ключ в `.env`
-- **Общий статус:** 🟢 код готов и задеплоен, 42 теста зелёные, сервис ждёт секреты
+- **Текущий этап:** M7 (ручное QA и фичи по запросу) — бот работает на VPS, `active`
+- **Общий статус:** 🟢 код готов и задеплоен, 68 тестов зелёные, бот шутит грязно и правит память инструментами
 
 ## Сводка по этапам
 
@@ -13,9 +13,9 @@
 | M2. Хранилище | ✅ done | SQLite WAL, схема, `Store`, импорт `personas.yaml` |
 | M3. LLM, промпт, контекст | ✅ done | NVIDIA NIM + fallback, окно 100, token budget, модерация |
 | M4. Telegram-слой и триггеры | ✅ done | aiogram 3, mention/reply/random, cooldown, typing |
-| M5. Админ-команды и модерация | ✅ done | /bio, /setbio, /delbio, /reset, /chance, /stats, /bind, /reload |
+| M5. Админ-команды и модерация | ✅ done | /bio, /setbio, /delbio, /reset, /chance, /stats, /users, /lore, /bind, /reload |
 | M6. Деплой | ✅ done | установлен на VPS: venv + systemd `gremlin-bot.service`, автозапуск включён |
-| M7. Ручное QA и тюнинг | ⛔ blocked | нужны `BOT_TOKEN` и `NVIDIA_API_KEY` в `/opt/tg-gremlin-bot/.env` |
+| M7. Ручное QA и тюнинг | 🟢 идёт | бот в чате, фичи по запросу заказчика докручены |
 
 Легенда: ⬜ todo · 🟨 in progress · ✅ done · ⛔ blocked
 
@@ -23,7 +23,7 @@
 
 - `ruff check .` — чисто
 - `ruff format --check .` — чисто
-- `pytest -q` — **42 passed**
+- `pytest -q` — **68 passed**
 - Сеть и реальный Telegram/LLM в тестах не используются
 
 ## Что сделано
@@ -31,7 +31,7 @@
 - [x] Документы: `spec.md`, `plan.md`, `agents.md`, `progress.md`.
 - [x] Пакет `src/gremlin/`: config, logging, db, repositories, personas, context,
       prompts, llm, moderation, triggers, app, handlers, `__main__`.
-- [x] Тесты: config, db, context, prompts, triggers, moderation.
+- [x] Тесты: config, db, context, prompts, triggers, moderation, llm, actions.
 - [x] `Dockerfile`, `docker-compose.yml`, `.dockerignore` (для чистых машин).
 - [x] `deploy/gremlin-bot.service` + `deploy/install.sh` (systemd + venv).
 - [x] README с деплоем и настройкой BotFather.
@@ -48,6 +48,11 @@
 | 2026-12-19 | `/setbio`: реплай, числовой ID, `я <био>`, поиск `@user` среди писавших и админов чата; понятная подсказка вместо сухой справки | Telegram Bot API не умеет `@username → user_id`; для новых людей нужен ID или реплай |
 | 2026-12-19 | Заметки о чате (`bot.chat_notes` + `/lore`, `/addlore`, `/clearlore`, приоритет БД) подмешиваются в системный промпт | Бот должен понимать локальные мемы и контекст шуток |
 | 2026-12-19 | Разрешены мат и грязные шутки; `NSFW` убран из `blocked_topics` | Запрос заказчика; запреты остались на травлю, доксинг и политику |
+| 2026-12-19 | Персона: пошлый/языкастый гремлин, чёрный юмор и мат приветствуются | Запрос «шутит по страшному, грязному» |
+| 2026-12-19 | Function calling: `update_participant`, `add_chat_note`, `set_chat_notes` | Бот сам применяет просьбы изменить био/историю/контекст; проверено на Nemotron 3.5 Super и Lightning |
+| 2026-12-19 | Био, `/delbio`, `/lore*` доступны всем участникам; `/users` показывает id/username/био | Запрос «кто угодно может менять кого угодно» |
+| 2026-12-19 | Триггер без @ и реплая по `behavior.address_triggers` (осёл/осел/гремлин и формы) | Запрос заказчика |
+| 2026-12-19 | `bot.chat_notes` исправлено на вложенность под `bot` в `config.yaml` | Раньше ключ лежал в корне и игнорировался pydantic |
 | 2026-12-19 | В лог ошибок LLM добавлено тело ответа API и снижен шум httpx | Чтобы 410/429 сразу читались в journalctl |
 | 2026-12-19 | Python 3.10+ (Docker — 3.12) | На VPS стоит 3.10.12, не тянем лишние рантаймы |
 | 2026-12-19 | SQLite + `config.yaml` | История переживает рестарт, настройки правятся руками |

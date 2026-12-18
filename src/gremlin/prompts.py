@@ -8,7 +8,7 @@ from gremlin.config import AppConfig
 from gremlin.context import ContextWindow
 from gremlin.models import Message, Participant
 
-MAX_KNOWN_PARTICIPANTS = 20
+MAX_KNOWN_PARTICIPANTS = 50
 
 
 def build_system_prompt(
@@ -17,6 +17,7 @@ def build_system_prompt(
     participants: dict[int, Participant],
     now: datetime | None = None,
     chat_notes: str | None = None,
+    chat_participants: list[Participant] | None = None,
 ) -> str:
     now = now or datetime.now(timezone.utc)
     bot = config.bot
@@ -36,17 +37,21 @@ def build_system_prompt(
     lines.append("")
     lines.append(f"Сейчас {now:%d.%m.%Y %H:%M} UTC.")
 
-    known = [p for p in participants.values() if p.bio]
-    if known:
+    roster = chat_participants if chat_participants is not None else list(participants.values())
+    if roster:
         lines.append("")
-        lines.append("Что ты знаешь об участниках (не выдумывай сверх этого):")
-        for person in known[:MAX_KNOWN_PARTICIPANTS]:
-            details = [person.bio.strip()]
+        lines.append(
+            "Участники чата (имя, @username, id, что известно; используй для "
+            "инструментов и подколов):"
+        )
+        for person in roster[:MAX_KNOWN_PARTICIPANTS]:
+            details = [person.bio.strip()] if person.bio else []
             if person.style:
                 details.append(f"стиль: {person.style}")
             if person.relationship:
                 details.append(f"с ботом: {person.relationship}")
-            lines.append(f"- {person.label}, id={person.user_id}: {'; '.join(details)}")
+            info = "; ".join(details) if details else "био пока нет"
+            lines.append(f"- {person.label}, id={person.user_id}: {info}")
     else:
         lines.append("")
         lines.append("Ты пока мало знаешь об участниках — не выдумывай факты о них.")
@@ -70,9 +75,15 @@ def build_chat_messages(
     trigger: Message,
     now: datetime | None = None,
     chat_notes: str | None = None,
+    chat_participants: list[Participant] | None = None,
 ) -> list[dict[str, str]]:
     system = build_system_prompt(
-        config, chat_title, window.participants, now=now, chat_notes=chat_notes
+        config,
+        chat_title,
+        window.participants,
+        now=now,
+        chat_notes=chat_notes,
+        chat_participants=chat_participants,
     )
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
 
@@ -96,7 +107,10 @@ def build_chat_messages(
                 f"Ответь на последнее сообщение как {config.bot.name}: коротко, "
                 "1–3 предложения, по-русски, без обращения к себе в третьем лице. "
                 "Пиши только свою реплику — без метки времени, без имени автора "
-                "и без копирования строк переписки."
+                "и без копирования строк переписки. Жёстко и грязно шути, матерись, "
+                "если в тему. Если просят записать/изменить био, стиль, отношения "
+                "участника или заметки/контекст чата — вызывай инструменты, потом "
+                "коротко подтверди. Менять можно любого участника по просьбе любого."
             ),
         }
     )

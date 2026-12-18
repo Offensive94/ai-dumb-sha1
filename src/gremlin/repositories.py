@@ -176,6 +176,19 @@ class Store:
         rows = await cursor.fetchall()
         return {row["user_id"]: _row_to_participant(row) for row in rows}
 
+    async def list_participants(self, chat_id: int, limit: int = 100) -> list[Participant]:
+        cursor = await self.db.conn.execute(
+            """
+            SELECT * FROM participants
+            WHERE chat_id = ?
+            ORDER BY display_name COLLATE NOCASE ASC
+            LIMIT ?
+            """,
+            (chat_id, limit),
+        )
+        rows = await cursor.fetchall()
+        return [_row_to_participant(row) for row in rows]
+
     async def find_user_by_username(
         self, chat_id: int, username: str
     ) -> tuple[int, str | None, str] | None:
