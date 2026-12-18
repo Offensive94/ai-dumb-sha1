@@ -47,7 +47,7 @@ class LLMConfig(BaseModel):
     # content. enable_thinking=false отключает это (проверено на Nemotron 3.5).
     disable_thinking: bool = True
     temperature: float = Field(default=0.9, ge=0.0, le=2.0)
-    max_tokens: int = Field(default=220, ge=16, le=4096)
+    max_tokens: int = Field(default=600, ge=16, le=4096)
     timeout_seconds: float = Field(default=30.0, gt=0.0, le=120.0)
     max_retries: int = Field(default=2, ge=0, le=5)
 

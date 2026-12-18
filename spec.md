@@ -147,7 +147,7 @@ Telegram-бот для одной групповой беседы. Бот чит
   (та же линейка, быстрее и дешевле; качество юмора ниже, но лучше, чем молчание).
 - ⚠️ Модели `nvidia/llama-3.1-nemotron-70b-instruct` и `meta/llama-3.1-8b-instruct`
   недоступны: NVIDIA сняла их с эксплуатации (API отвечает `410 Gone`).
-- Параметры: `temperature=0.9`, `max_tokens=220`, `timeout=30s`, 2 ретрая
+- Параметры: `temperature=0.9`, `max_tokens=600`, `timeout=30s`, 2 ретрая
   с экспоненциальной задержкой. Инференс идёт **на серверах NVIDIA**, VPS
   только отправляет HTTP-запрос — GPU/CPU сервера не используются.
 - Пока генерируется — `send_chat_action("typing")`, обновлять каждые 4–5 с.
@@ -287,7 +287,7 @@ llm:
   fallback_model: nvidia/nemotron-3.5-lightning-30b-a3b   # при 429/5xx/таймауте
   disable_thinking: true                                   # Super — reasoning-модель
   temperature: 0.9
-  max_tokens: 220
+  max_tokens: 600
   timeout_seconds: 30
   max_retries: 2
 
